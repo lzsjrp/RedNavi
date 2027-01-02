@@ -90,6 +90,8 @@ Missing: `glPointSize` without `gl_PointSize` in the shader (`setPointSize:`). N
 
 ## Speed
 
+The window server's plug-in asked the kext 22 things about the display for each frame at 180 Hz on an RX 7600, most of them for surfaces of CoreDisplay that are never shown. A surface's head is asked for now only while the surface has no picture, the one time the answer is used: 17 calls a frame in place of 29 in `tools/rt_display_questions_test.m`, which has a display in memory ([log](logs/navi33/rx7600-ryzen/display-questions.txt)).
+
 RX 7800 XT, private runs of one process, old plug-in against the runtime one, 2026-12-26. Tools: `tools/rn_speed_bench.m`, `tools/gpu_bench.m`, `tools/rt_surface_bench.m`, `tools/rn_present_bench.m`. Not measured: games on Metal.
 
 | | Old | Runtime |

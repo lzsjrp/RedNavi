@@ -436,13 +436,15 @@ static void rn_bump(IOSurfaceRef io) {
     rn_rt_blit_encoder *e = NULL;
     for (RNSurface *s in used) {
         if (!s->root) continue;
-        int knownHead = -1;
-        if (s->scanout) {
-            pthread_mutex_lock(&rn_state_mutex); knownHead = s->head; pthread_mutex_unlock(&rn_state_mutex);
-            if (knownHead < 0) knownHead = rn_scanout_presents() ? rn_display_head(s->io, s->w, s->h) : 0;
-        }
         pthread_mutex_lock(&rn_state_mutex);
-        if (knownHead >= 0 && knownHead < RN_HEADS) s->head = knownHead;
+        // The head is asked for only while the surface has no picture, which is when the answer is used. The kext never knows CoreDisplay's intermediate surfaces: each use asked about them
+        // again. Without the question the mutex is held until the load is decided: a command buffer that fails takes the picture away from another thread.
+        if (s->scanout && s->head < 0 && !s->valid) {
+            pthread_mutex_unlock(&rn_state_mutex);
+            const int head = rn_scanout_presents() ? rn_display_head(s->io, s->w, s->h) : 0;
+            pthread_mutex_lock(&rn_state_mutex);
+            if (head >= 0 && head < RN_HEADS) s->head = head;
+        }
         const uint32_t seed = IOSurfaceGetSeed(s->io);
         const BOOL need = !s->pagesStale && ((enqueued && s->loadedAt > place) || !s->valid || seed != s->agreed || (s->loads && s->loadQueue != queue));
         if (need) { if (!s->valid) rn_n.first++; else if (seed != s->agreed) rn_n.seed++; else if (enqueued && s->loadedAt > place) rn_n.order++; else rn_n.other++; }

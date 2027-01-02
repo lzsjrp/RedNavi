@@ -1,0 +1,145 @@
+# How often the plug-in asks the kext about the display, before and after "RedNaviMTL/rt: ask for a surface's head only when the answer is used".
+# RX 7600 (1002:7480), Ryzen 5 5500F, macOS 26.7.5, one display of 1920x1080 at 180 Hz. Both plug-ins built the same way over the same librn_m2rt.dylib and RADV; nothing installed.
+
+# The window server with the driver before the change, 36 s, the same desktop load each time. Calls of RN_UC_PRESENT recorded in the kernel with dtrace: what is asked, count, ns in the kernel.
+== run 1
+lease     4551 21634379
+show      4551 54753644
+done      4551 84698133
+ask head  25992 60072936
+name high 30543 108873387
+name low  30543 176621983
+== run 2
+lease     4566 21877191
+show      4566 49933644
+done      4566 85055032
+ask head  25998 60506352
+name high 30564 113502490
+name low  30564 176142136
+# 4551 and 4566 frames: 22 calls a frame, 5.7 of them for the head. Time of the main thread under rn_display_head in three more runs of 36 s, sampled: 308, 349 and 347 ms of 9157, 8991 and 9016 ms at work.
+
+# tools/rt_display_questions_test.m 600, in turn
+== before, run 1
+Apple, 600 frames, calls a frame: geometry 6.01, name a surface 14.01, ask its head 6.01, lease 0.99, show 0.99, done 0.99: 29.02 in all
+0 wrong pictures, 0 frames shown or left out by mistake
+== after, run 1
+Apple, 600 frames, calls a frame: geometry 3.01, name a surface 8.01, ask its head 3.01, lease 0.99, show 0.99, done 0.99: 17.01 in all
+0 wrong pictures, 0 frames shown or left out by mistake
+== before, run 2
+Apple, 600 frames, calls a frame: geometry 6.01, name a surface 14.01, ask its head 6.01, lease 0.99, show 0.99, done 0.99: 29.02 in all
+0 wrong pictures, 0 frames shown or left out by mistake
+== after, run 2
+Apple, 600 frames, calls a frame: geometry 3.01, name a surface 8.01, ask its head 3.01, lease 0.99, show 0.99, done 0.99: 17.01 in all
+0 wrong pictures, 0 frames shown or left out by mistake
+== before, run 3
+Apple, 600 frames, calls a frame: geometry 6.01, name a surface 14.01, ask its head 6.01, lease 0.99, show 0.99, done 0.99: 29.02 in all
+0 wrong pictures, 0 frames shown or left out by mistake
+== after, run 3
+Apple, 600 frames, calls a frame: geometry 3.01, name a surface 8.01, ask its head 3.01, lease 0.99, show 0.99, done 0.99: 17.01 in all
+0 wrong pictures, 0 frames shown or left out by mistake
+
+# Installed, in the window server, 2027-01-02. Before: the driver without the change. After: with this change and two others (images of one page copied, no second reading of a shader), a restart between them.
+# The same desktop load each time (windows that open and close, small pictures that change, layers that move over a blur, text that scrolls), 36 s a recording, 180 Hz, dtrace.
+# Left the recordings before, right those after: three of the main thread, sampled 1997 times a second, and two of the kernel calls.
+ms: head of a surface (0009)                   307.96 348.52 347.02         0 0 0                        -100 %
+ms: display surface taken                      258.89 262.39 244.37         331.5 327.49 315.97          +27 %
+frames                                         4542 4499 4516               4425 4397 4420               -2 %
+frames                                         4551 4566                    4457 4449                    -2 %
+display calls a frame                          22.134 22.081                12.574 12.58                 -43 %
+heads asked a frame                            5.7113 5.6938                2.5246 2.5266                -56 %
+display calls, us in the kernel a frame        111.33 111.04                60.46 61.755                 -45 %
+# "display surface taken" rose by about 17 us a frame. Its first call now comes after a pause, and the question made that call before: about 4 of the 17. The rest is not explained.
+# Both together: 590 ms before, 325 after (means of three). Distances over 13.9 ms between two pictures rose from 425 420 424 to 495 489 506, in the part with the small icons; the reason was not measured.
+# The geometry call of the kext (INFO) from a program of its own, 1500 times for each pause:
+AMD Radeon RX 7600 (RADV NAVI33), display 1920x1080
+after a pause of    0 us: first call mean   1.5 median   1.5 us, the one right after mean   1.5 median   1.5 us
+after a pause of  200 us: first call mean   2.4 median   2.1 us, the one right after mean   1.9 median   1.9 us
+after a pause of 1000 us: first call mean   3.7 median   2.6 us, the one right after mean   2.0 median   2.0 us
+after a pause of 3000 us: first call mean   3.4 median   3.2 us, the one right after mean   2.1 median   2.0 us
+# The window server in those recordings, processor time of all its threads, s a recording: before 13.15 12.93 12.92, after 11.12 11.09 11.06
+# 40 s of normal use, one recording before and one with the three changes, not the same actions; processor time of the main thread, us a frame:
+asking for the head 88.3 before, 0 after; taking the display surface 61.0, 86.7
+
+# ---- Tests. "8 not ok" of rt_features_test are the same 8 items as without the change.
+# This branch alone, on main 429ac21, loaded in the test programs with tools/rt_redirect.m, not installed. RX 7600, Ryzen 5 5500F, macOS 26.7.5, 2027-01-02.
+# tools/rt_display_questions_test.m
+Apple, 600 frames, calls a frame: geometry 3.01, name a surface 8.01, ask its head 3.01, lease 0.99, show 0.99, done 0.99: 17.01 in all
+0 wrong pictures, 0 frames shown or left out by mistake
+# the same with the question for the head left out altogether: the test has to fail, and does
+frame 1, row 0: wrong picture
+Apple, 600 frames, calls a frame: geometry 3.00, name a surface 7.99, ask its head 3.00, lease 0.99, show 0.99, done 0.99: 16.98 in all
+200 wrong pictures, 0 frames shown or left out by mistake
+exit 1
+# the other programs
+atomic_ops_test            exit 0  0 failed
+function_table_test        exit 0  all passed
+gl_probe                   exit 0  1 context(s) made, 0 failed
+gl_surface_read_test       exit 0  PASSED
+icb_test                   exit 0  all passed
+linked_function_test       exit 0  ok   linked functions, no table (0 wrong)
+rt_archive_test            exit 0  all passed
+rt_compute_test            exit 0  all passed
+rt_features_test           exit 0  8 not ok
+rt_present_order_test      exit 0  AMD Radeon RX 7600 (RADV NAVI33), wait: 200 frames, 0 old (one round of the ring back), 0 otherwise wrong; GPU 0.76 ms a frame, 0.
+rt_present_test            exit 0  PASS: 0 failures
+rt_protected_test          exit 0  all right
+rt_reflection_test         exit 0  all passed
+rt_render_test             exit 0  all passed
+rt_surface_test            exit 0  PASS: 0 failures
+rt_texture_test            exit 0  all passed
+simd_test                  exit 0  simd_max     ok (0 wrong)
+vcn_5codec_verify          exit 0  Summary: 5/5 codecs HW-decode ready (PASS=5, FAIL=0)
+# 28 clips through VideoToolbox (vt_vector_test), each frame compared
+ok av1-1-b10-00-quantizer-00.ivf AV1 10-bit, 2 of 2 frames, different 0, hardware yes, 73 ms, 640x360 x420
+ok av1-1-b10-00-quantizer-63.ivf AV1 10-bit, 2 of 2 frames, different 0, hardware yes, 77 ms, 640x360 x420
+ok av1-1-b10-23-film_grain-50.ivf AV1 10-bit, 10 of 10 frames, different 0, hardware yes, 93 ms, 352x288 x420
+ok av1-1-b8-00-quantizer-00.ivf AV1 8-bit, 2 of 2 frames, different 0, hardware yes, 75 ms, 352x288 420v
+ok av1-1-b8-00-quantizer-63.ivf AV1 8-bit, 2 of 2 frames, different 0, hardware yes, 77 ms, 352x288 420v
+ok av1-1-b8-01-size-196x198.ivf AV1 8-bit, 2 of 2 frames, different 0, hardware yes, 68 ms, 196x198 420v
+ok av1-1-b8-01-size-226x226.ivf AV1 8-bit, 2 of 2 frames, different 0, hardware yes, 68 ms, 226x226 420v
+ok av1-1-b8-02-allintra.ivf AV1 8-bit, 39 of 39 frames, different 0, hardware yes, 117 ms, 352x288 420v
+ok av1-1-b8-05-mv.ivf AV1 8-bit, 4 of 4 frames, different 0, hardware yes, 74 ms, 352x288 420v
+ok av1-1-b8-06-mfmv.ivf AV1 8-bit, 4 of 4 frames, different 0, hardware yes, 69 ms, 352x288 420v
+ok av1-1-b8-22-svc-L1T2.ivf AV1 8-bit, 8 of 8 frames, different 0, hardware yes, 84 ms, 640x360 420v
+ok av1-1-b8-23-film_grain-50.ivf AV1 8-bit, 10 of 10 frames, different 0, hardware yes, 75 ms, 352x288 420v
+ok vp90-2-00-quantizer-00.webm VP9 8-bit, 2 of 2 frames, different 0, hardware yes, 52 ms, 352x288 420v
+ok vp90-2-00-quantizer-63.webm VP9 8-bit, 2 of 2 frames, different 0, hardware yes, 48 ms, 352x288 420v
+ok vp90-2-01-sharpness-7.webm VP9 8-bit, 10 of 10 frames, different 0, hardware yes, 63 ms, 352x288 420v
+ok vp90-2-03-deltaq.webm VP9 8-bit, 2 of 2 frames, different 0, hardware yes, 46 ms, 352x240 420v
+ok vp90-2-03-size-196x198.webm VP9 8-bit, 10 of 10 frames, different 0, hardware yes, 64 ms, 196x198 420v
+ok vp90-2-03-size-226x226.webm VP9 8-bit, 10 of 10 frames, different 0, hardware yes, 61 ms, 226x226 420v
+ok vp90-2-06-bilinear.webm VP9 8-bit, 10 of 10 frames, different 0, hardware yes, 61 ms, 352x288 420v
+ok vp90-2-09-lf_deltas.webm VP9 8-bit, 30 of 30 frames, different 0, hardware yes, 81 ms, 352x240 420v
+ok vp90-2-10-show-existing-frame.webm VP9 8-bit, 13 of 13 frames, different 0, hardware yes, 60 ms, 352x288 420v
+ok vp90-2-10-show-existing-frame2.webm VP9 8-bit, 16 of 16 frames, different 0, hardware yes, 61 ms, 352x288 420v
+ok vp90-2-15-segkey_adpq.webm VP9 8-bit, 150 of 150 frames, different 0, hardware yes, 373 ms, 852x480 420v
+ok vp90-2-2pass-akiyo.webm VP9 8-bit, 50 of 50 frames, different 0, hardware yes, 98 ms, 352x288 420v
+ok vp90-2-parallelmode-akiyo.webm VP9 8-bit, 25 of 25 frames, different 0, hardware yes, 67 ms, 352x288 420v
+ok vp90-2-segmentation-aq-akiyo.webm VP9 8-bit, 25 of 25 frames, different 0, hardware yes, 59 ms, 352x288 420v
+ok vp90-2-tiling-pedestrian.webm VP9 8-bit, 2 of 2 frames, different 0, hardware yes, 48 ms, 1920x1080 420v
+ok vp92-2-20-10bit-yuv420.webm VP9 10-bit, 10 of 10 frames, different 0, hardware yes, 48 ms, 160x90 x420
+
+# Installed, this change and two others on main a0999aa, kexts RedNavi 60B695E8, RedNaviFB 1DFAC991, RedNaviAccel2 E07272B8, boot-args rednavi_dp_modes=1 rednavi_pipe_watch=2
+# without the later change to the mutex
+ok    rt_compute_test: all passed
+ok    rt_render_test: all passed
+ok    rt_reflection_test: all passed
+ok    rt_texture_test: all passed
+ok    rt_protected_test: all right
+ok    rt_archive_test: all passed
+ok    icb_test: all passed
+ok    function_table_test: all passed
+ok    linked_function_test: ok   linked functions, no table (0 wrong)
+ok    simd_test: simd_max     ok (0 wrong)
+ok    atomic_ops_test: 0 failed
+ok    gl_probe: 1 context(s) made, 0 failed
+ok    rt_surface_test: PASS: 0 failures
+ok    mtl_probe: default device: AMD Radeon RX 7600 (RADV NAVI33)
+ok    vcn_5codec_verify: Summary: 5/5 codecs HW-decode ready (PASS=5, FAIL=0)
+ok    rt_features_test: 8 not ok
+ok    rt_present_test: PASS: 0 failures
+ok    rt_present_order_test: AMD Radeon RX 7600 (RADV NAVI33), wait: 200 frames, 0 old (one round of the ring back), 0 otherwise wrong; GPU 0.76 ms a frame, 0.3 s
+# the same 28 clips: 28 ok
+# 4 minutes of mixed load, 13 rounds: 12 ok. In one the picture of rt_ca_test differed from the reference by one level in 339 pixels, as seen before this change; why is not known.
+$ ioreg -rn RedNaviProbe -d1 -l -w0 | grep -c gfx-hang
+0
