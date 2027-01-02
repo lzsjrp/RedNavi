@@ -16,6 +16,7 @@ static int by_value(const void *a, const void *b) { const double x = *(const dou
 int main(int argc, char **argv) {
     @autoreleasepool {
         const int frames = argc > 1 ? atoi(argv[1]) : 400, count = argc > 2 ? atoi(argv[2]) : 60, W = 1280, H = 720;
+        if (frames < 1) { fprintf(stderr, "usage: rt_ca_bench [frames, 1 or more] [layers]\n"); return 1; }
         id<MTLDevice> d = MTLCreateSystemDefaultDevice();
         id<MTLCommandQueue> q = [d newCommandQueue];
         MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm width:W height:H mipmapped:NO];
@@ -52,7 +53,7 @@ int main(int argc, char **argv) {
             [CATransaction commit]; [CATransaction flush];
             [r beginFrameAtTime:CACurrentMediaTime() timeStamp:NULL]; [r addUpdateRect:r.bounds]; [r render]; [r endFrame];
             id<MTLCommandBuffer> cb = [q commandBuffer]; [cb commit]; [cb waitUntilCompleted];
-            if (cb.status != MTLCommandBufferStatusCompleted) { printf("FAIL: frame %d\n", f); return 1; }
+            if (cb.status != MTLCommandBufferStatusCompleted) { printf("FAIL: frame %d: %s\n", f, cb.error.description.UTF8String ?: "no error given"); return 1; }
             if (f >= 0) { cpu[f] = cpu_us() - c0; wall[f] = (CACurrentMediaTime() - w0) * 1e6; }
         }
         qsort(cpu, frames, 8, by_value); qsort(wall, frames, 8, by_value);
