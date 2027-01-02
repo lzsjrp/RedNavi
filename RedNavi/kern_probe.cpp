@@ -111,6 +111,7 @@
 #include "gc_regs.h"
 #include "asic.h"
 #include "rn_boot_args.h"
+#include "rn_pipe_watch.h"
 #include "rn_progress.h"
 #include "rn_scanout_layout.h"
 #include "rn_dp_stream.h"
@@ -553,6 +554,19 @@ private:
     void fanEnd();
     void fanPublish(const char *state, int rc, const rn_fan::table &now);
     void hpdStep();
+    // rednavi_pipe_watch=1, RX 7600: looks for an underflow of pipe 0 ten times a second and publishes "pipe-watch", and once after each mode set the registers that decide how the
+    // plane is fetched ("pipe-regs"; "pipe-regs-firmware" before the first). Only reads. modeLock guards the state.
+    IOTimerEventSource *pipeWatchTimer {nullptr};
+    rn_pipe_watch::Watch pipeWatch {};
+    bool pipeRegsRead {false};
+    void pipeWatchStart();
+    void pipeWatchStep();
+    // rednavi_pipe_watch=2: also every underflow ("pipe-event-N") with what came shortly before it ("pipe-events"). Looks every 2 ms and around each write to the cursor, and clears the flag.
+    rn_pipe_watch::Events pipeEvents {};
+    bool pipeEventsOn {false}, pipeRuns {false};   // pipeRuns: the timing generator ran at the last look of ten a second
+    uint32_t pipeEventsShown {0}, pipeTicks {0};
+    bool pipeLook(uint32_t where);                // modeLock held
+    void pipeEventsPublish(const rn_pipe_watch::Events &e, uint32_t from);
     IOInterruptEventSource *msiSrc {nullptr};      // the message-signalled interrupt of the GPU (rednavi_msi_test)
     volatile uint32_t msiCount {0};
     volatile uint32_t msiLastWptr {0};
@@ -758,6 +772,7 @@ private:
     IOReturn cursorImage(uint32_t head, const uint32_t *argb, uint32_t w, uint32_t h);
     IOReturn cursorState(uint32_t head, int32_t x, int32_t y, bool visible);
     void cursorProgram(uint32_t head, bool attributes);        // modeLock held
+    void cursorWrite(uint32_t head, bool attributes);          // its register writes
     void cursorSnapshot(uint32_t head, uint32_t vals[13]);     // modeLock held
     void cursorPublish(uint32_t head, const uint32_t vals[13]); // modeLock NOT held
     int selIndex {-1};             // index of selMode in edidInfo.modes, -1 when it is the built-in 1080p60
@@ -4905,6 +4920,8 @@ bool RedNaviProbe::dcn321ProgramMode(const rn_mode &m, rn_mode *measured, bool w
                            measured ? measured->pclk_khz : 0u, measured ? measured->refresh_hz : 0u,
                            dentistBefore, dentistAfter, optcNow, fifoNow, hubpNow};
     rnPublish(this, restoring ? "dcn321-modeset-restore" : "dcn321-modeset-last", ln, lv, sizeof(lv) / sizeof(lv[0]));
+    pipeWatch.modeSet();
+    pipeRegsRead = false;
     IOLog("RedNavi: DCN 3.2.1 modeset %s: %ux%u@%u pclk=%u -> meas=%u@%u ok=%d step=%u dentist 0x%08x->0x%08x\n",
           restoring ? "restore" : "switch", m.hactive, m.vactive, m.refresh_hz, m.pclk_khz,
           measured ? measured->pclk_khz : 0u, measured ? measured->refresh_hz : 0u,
@@ -6861,7 +6878,7 @@ IOReturn RedNaviProbe::setModeLive(uint32_t index) {
 //   Pipe 0: HUBP0 CURSOR0_0_* 0x678..0x67f, HUBPREQ0_CURSOR_SETTINGS 0x65b; DPP0 CNVC_CUR0_CURSOR0_CONTROL 0xcf1, FP_SCALE_BIAS 0xcf4.
 //   Pipe 1: HUBP1 (+0x0dc: 0x754..0x75b, 0x737); DPP1 (+0x16b: 0xe5c, 0xe5f).
 // attributes: also the image address, size, format and pitch (after a new image or a mode change); otherwise only the position and the enable bits.
-void RedNaviProbe::cursorProgram(uint32_t head, bool attributes) {
+void RedNaviProbe::cursorWrite(uint32_t head, bool attributes) {
     if (head >= 2u) return;
     CursorPlane &c = cursor[head];
     uint32_t b2 = 0;
@@ -6904,6 +6921,20 @@ void RedNaviProbe::cursorProgram(uint32_t head, bool attributes) {
     }
     wr(ctlOff, (rd(ctlOff) & ~1u) | (en ? 1u : 0u));
     wr(cnvcOff, (rd(cnvcOff) & ~1u) | (en ? 1u : 0u));
+}
+
+// cursorWrite, and for rednavi_pipe_watch=2 a look at the underflow flag before and after it.
+void RedNaviProbe::cursorProgram(uint32_t head, bool attributes) {
+    uint32_t b2 = 0;
+    if (!pipeEventsOn || head != 0u || !cursor[0].map || !(pipeReady || fbReady) || !ipBase(kRNHwIdDmu, &b2, 2)) { cursorWrite(head, attributes); return; }
+    const uint32_t ctlOff = (b2 + 0x678u) * 4u, before = rd(ctlOff);
+    pipeLook(1);
+    cursorWrite(head, attributes);
+    const uint64_t now = uptimeNs() / 1000u;
+    pipeEvents.did(rn_pipe_watch::kMove, now);
+    if ((rd(ctlOff) ^ before) & 1u) pipeEvents.did(rn_pipe_watch::kCursorOn, now);
+    if (attributes) pipeEvents.did(rn_pipe_watch::kCursorImage, now);
+    pipeLook(2);
 }
 
 void RedNaviProbe::cursorSnapshot(uint32_t head, uint32_t vals[13]) {
@@ -9755,6 +9786,7 @@ int RedNaviProbe::present(uint32_t surface, bool wait) {
     wr(flipCtl, rd(flipCtl) & ~(1u << 1));
     wr(addrHi, static_cast<uint32_t>(mc >> 32));
     wr(addr, static_cast<uint32_t>(mc));
+    if (pipeEventsOn) pipeEvents.did(rn_pipe_watch::kFlip, uptimeNs() / 1000u);
     if (surface != frontSurface) prevFront = frontSurface;
     frontSurface = surface;
     if (inheritPipe && dcn321FlipEnabled) {
@@ -10517,6 +10549,112 @@ void RedNaviProbe::hpdStart() {
     if (hpdTimer && wl->addEventSource(hpdTimer) == kIOReturnSuccess) { hpdStep(); IOLog("RedNavi: HPD watch running\n"); }
 }
 
+void RedNaviProbe::pipeWatchStart() {
+    uint32_t arg = 0;
+    if (!bootArg("rednavi_pipe_watch", &arg, sizeof(arg)) || (arg != 1 && arg != 2)) return;
+    IOWorkLoop *wl = getWorkLoop();
+    if (asic != &kRNAsicNavi33 || !inheritPipe || !fbReady || !modeLock || !wl || pipeWatchTimer) return;
+    pipeWatchTimer = IOTimerEventSource::timerEventSource(this, [](OSObject *o, IOTimerEventSource *) {
+        RedNaviProbe *self = OSDynamicCast(RedNaviProbe, o);
+        if (self) self->pipeWatchStep();
+    });
+    if (!pipeWatchTimer) return;
+    if (wl->addEventSource(pipeWatchTimer) != kIOReturnSuccess) { OSSafeReleaseNULL(pipeWatchTimer); return; }
+    pipeEventsOn = arg == 2;
+    pipeWatchStep();
+}
+
+// One look at the underflow flag of pipe 0, which is cleared if it was set (optc1_clear_optc_underflow; the same write as in a mode set).
+bool RedNaviProbe::pipeLook(uint32_t where) {
+    using namespace rn_navi33::modeset;
+    uint32_t b2 = 0;
+    if (!pipeRuns || liveSwitch || !ipBase(kRNHwIdDmu, &b2, 2)) return false;
+    const uint32_t optcOff = (b2 + reg::kOptcInputGlobalControl) * 4u, optc = rd(optcOff);
+    const bool set = optc != 0xffffffffu && (optc & bit::kOptcUnderflowOccurredStatus);
+    clock_sec_t s = 0;
+    clock_usec_t us = 0;
+    if (set) clock_get_calendar_microtime(&s, &us);
+    const uint32_t line = set ? rd((b2 + 0x1b4au) * 4u) & 0x7fffu : 0u;                    // OTG0_OTG_STATUS_POSITION: OTG_VERT_COUNT
+    if (!pipeEvents.look(optc, where, line, uptimeNs() / 1000u, static_cast<uint64_t>(s) * 1000000u + us)) return false;
+    pipeWatch.sample(optc, rd((b2 + reg::kHubp0Cntl) * 4u), static_cast<uint64_t>(s) * 1000000u + us);      // the first one is still told as with 1
+    wr(optcOff, (optc & bit::kOptcConfigMask) | bit::kOptcUnderflowClear);
+    return true;
+}
+
+void RedNaviProbe::pipeEventsPublish(const rn_pipe_watch::Events &e, uint32_t from) {
+    using namespace rn_pipe_watch;
+    for (uint32_t i = e.total - from > Events::kKept ? e.total - Events::kKept : from; i < e.total; i++) {
+        const Event &v = e.kept[i % Events::kKept];
+        static const char *const n[] = {"number", "unix_s", "us", "gap_us", "line", "where", "cursor_move_us", "cursor_on_us", "cursor_image_us", "flip_us", "clock_us", "uclk_mhz", "fclk_mhz"};
+        const uint32_t x[] = {i + 1, static_cast<uint32_t>(v.unixUs / 1000000u), static_cast<uint32_t>(v.unixUs % 1000000u), v.gapUs, v.line, v.where, v.ageUs[kMove], v.ageUs[kCursorOn],
+                              v.ageUs[kCursorImage], v.ageUs[kFlip], v.ageUs[kClock], v.uclk, v.fclk};
+        char key[24];
+        snprintf(key, sizeof(key), "pipe-event-%u", i % Events::kKept);
+        rnPublish(this, key, n, x, sizeof(x) / sizeof(x[0]));
+    }
+    static const char *const n[] = {"underflows", "looks", "looks_move", "looks_on", "looks_image", "looks_flip", "looks_clock", "near_move", "near_on", "near_image", "near_flip", "near_clock"};
+    uint32_t x[2 + 2 * kWhats] = {e.total, static_cast<uint32_t>(e.looks)};
+    for (uint32_t i = 0; i < kWhats; i++) { x[2 + i] = static_cast<uint32_t>(e.nearLooks[i]); x[2 + kWhats + i] = e.nearEvents[i]; }
+    rnPublish(this, "pipe-events", n, x, sizeof(x) / sizeof(x[0]));
+}
+
+void RedNaviProbe::pipeWatchStep() {
+    using namespace rn_navi33::modeset;
+    if (pipeEventsOn) {
+        if (IOLockTryLock(modeLock)) { pipeLook(0); IOLockUnlock(modeLock); }
+        if (++pipeTicks % 50u) { pipeWatchTimer->setTimeoutMS(2); return; }
+        if (IOLockTryLock(modeLock)) {
+            const rn_pipe_watch::Events e = pipeEvents;
+            IOLockUnlock(modeLock);
+            if (e.total != pipeEventsShown || pipeTicks % 500u == 0) pipeEventsPublish(e, pipeEventsShown);
+            pipeEventsShown = e.total;
+        }
+    }
+    // PREFETCH_SETTINGS and VBLANK_PARAMETERS_0 are written by no mode set on this card. Offsets of dcn_3_2_1_offset.h; the capture of Linux on an RX 7600 reads every register here
+    // (docs/logs/navi33/rx7600-gigabyte/dcn_pipe_plane.txt).
+    constexpr uint32_t kPrefetchSettings = 0x0647u, kVblankParams0 = 0x0649u;
+    static const char *const regName[] = {"refresh_hz", "vtotal", "vstartup", "vupdate", "vready", "vtg_control", "v_blank_start_end", "prefetch_settings", "vblank_params_0", "vblank_params_1",
+                                          "vblank_params_3", "dst_after_scaler", "blank_offset_0", "blank_offset_1", "ttu_qos_wm", "global_ttu_cntl", "dram_state_cntl", "uclk_pstate_wm_a"};
+    static const uint32_t regOff[] = {reg::kOtg0VStartup, reg::kOtg0VUpdate, reg::kOtg0VReady, reg::kVtg0Control, reg::kOtg0VBlankStartEnd, kPrefetchSettings, kVblankParams0, reg::kHubpreqVblankParams1,
+                                      reg::kHubpreqVblankParams3, reg::kHubpreqDstAfterScaler, reg::kHubpreqBlankOffset0, reg::kHubpreqBlankOffset1, reg::kHubpreqTtuQosWm, reg::kHubpreqGlobalTtuCntl,
+                                      reg::kDchubbubArbDramStateCntl, reg::kDchubbubArbUclkPstateWmA};
+    constexpr uint32_t kRegs = sizeof(regOff) / sizeof(regOff[0]);
+    static_assert(sizeof(regName) / sizeof(regName[0]) == kRegs + 2, "a name for each register");
+    uint32_t b2 = 0, regVal[kRegs + 2] {};
+    bool publish = false, first = false, regsNow = false;
+    rn_pipe_watch::Watch w;
+    // A mode change holds the lock for up to seconds: this round is skipped then. The pipe is only read while its timing generator runs.
+    if (ipBase(kRNHwIdDmu, &b2, 2) && IOLockTryLock(modeLock)) {
+        auto R2 = [&](uint32_t off) { return rd((b2 + off) * 4u); };
+        const uint32_t otg = R2(reg::kOtg0Control);
+        pipeRuns = !liveSwitch && otg != 0xffffffffu && (otg & bit::kOtgCurrentMasterEnState);
+        if (pipeRuns) {
+            clock_sec_t s = 0;
+            clock_usec_t us = 0;
+            clock_get_calendar_microtime(&s, &us);
+            first = pipeWatch.sample(R2(reg::kOptcInputGlobalControl), R2(reg::kHubp0Cntl), static_cast<uint64_t>(s) * 1000000u + us);
+            if (!pipeRegsRead) {
+                pipeRegsRead = regsNow = true;
+                regVal[0] = selMode.refresh_hz;
+                regVal[1] = selMode.vtotal;
+                for (uint32_t i = 0; i < kRegs; i++) regVal[i + 2] = R2(regOff[i]);
+            }
+            publish = first || regsNow || pipeWatch.samples % 10 == 0;
+        }
+        w = pipeWatch;
+        IOLockUnlock(modeLock);
+    }
+    if (regsNow) rnPublish(this, w.modeSets ? "pipe-regs" : "pipe-regs-firmware", regName, regVal, kRegs + 2);
+    if (publish) {
+        static const char *const names[] = {"mode_sets", "samples", "missing", "underflow", "optc", "hubp", "optc_seen", "hubp_seen", "first_unix_s", "first_ms"};
+        const uint32_t v[] = {w.modeSets, w.samples, w.missing, w.underflow() ? 1u : 0u, w.optc, w.hubp, w.optcSeen, w.hubpSeen,
+                              static_cast<uint32_t>(w.firstUs / 1000000u), static_cast<uint32_t>(w.firstUs / 1000u % 1000u)};
+        rnPublish(this, "pipe-watch", names, v, sizeof(v) / sizeof(v[0]));
+    }
+    if (first) IOLog("RedNavi: pipe 0 underflow after mode set %u: OPTC 0x%08x, HUBP 0x%08x\n", w.modeSets, w.optc, w.hubp);
+    pipeWatchTimer->setTimeoutMS(pipeEventsOn ? 2 : 100);
+}
+
 void RedNaviProbe::powerStart() {
     if (powerTimer) return;
     const bool ladderMode = asic && asic->ladder_bringup != 0;
@@ -10960,6 +11098,7 @@ void RedNaviProbe::powerStepManaged() {
                 }
             }
         }
+        if (pipeEventsOn) pipeEvents.clocks(m.currClock[2], m.currClock[3], uptimeNs() / 1000u);
         if (uclkLocked && uclkTopMhz >= 200u && m.currClock[2] > 0u && m.currClock[2] + 100u < uclkTopMhz) {
             (void)uclkReassertLocked("watchdog");
         }
@@ -11708,6 +11847,7 @@ bool RedNaviProbe::start(IOService *provider) {
         if (headNub1) headNub1->registerService();
         if (gpuLive && smuEnabled && !getProperty("gfx-init-error") && !getProperty("sdma-skip") && !getProperty("mes-skip"))
             powerStart();
+        pipeWatchStart();
         return true;
     }
     if (!board->write_ok) {      // a board known from a Linux capture: named and published, but the constants below are those of another board
@@ -11968,6 +12108,7 @@ void RedNaviProbe::stop(IOService *provider) {
     powerStop();
     fanEnd();
     if (hpdTimer) { hpdTimer->cancelTimeout(); if (getWorkLoop()) getWorkLoop()->removeEventSource(hpdTimer); hpdTimer->release(); hpdTimer = nullptr; }
+    if (pipeWatchTimer) { pipeWatchTimer->cancelTimeout(); if (getWorkLoop()) getWorkLoop()->removeEventSource(pipeWatchTimer); pipeWatchTimer->release(); pipeWatchTimer = nullptr; }
     if (watchTimer) { watchTimer->cancelTimeout(); if (getWorkLoop()) getWorkLoop()->removeEventSource(watchTimer); watchTimer->release(); watchTimer = nullptr; }
     if (msiSrc) { msiSrc->disable(); if (getWorkLoop()) getWorkLoop()->removeEventSource(msiSrc); msiSrc->release(); msiSrc = nullptr; }
     if (modeLock) { IOLockFree(modeLock); modeLock = nullptr; }

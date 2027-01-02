@@ -165,6 +165,7 @@ For work on the driver. They publish properties on the `RedNaviProbe` node or ch
 
 | Boot-arg | Effect |
 |---|---|
+| `rednavi_pipe_watch` | RX 7600 only: 1 looks for an underflow of the display pipe ten times a second (`pipe-watch`, with the time of the first one after each mode set) and publishes the registers that decide how the plane is fetched (`pipe-regs` after a mode set, `pipe-regs-firmware` before the first). Reads only. 2 also looks every 2 ms, records every underflow with the time since the last cursor write, frame and clock change (`pipe-event-0` to `-15`), counts how often those come without one (`pipe-events`), and clears the flag after each ([log](logs/navi33/rx7600-ryzen/underflow-record.txt)). |
 | `rednavi_dcn_dump_unsafe` | Reads every display register. **Hangs the machine.** |
 | `rednavi_kiq_rlc` | Also writes `RLC_CP_SCHEDULERS` in the KIQ test. **Hung the machine.** |
 | `rednavi_hdmi_survey` | Reads the firmware's display pipe and stops there: no bring-up. |

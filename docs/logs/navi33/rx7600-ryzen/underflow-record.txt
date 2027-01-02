@@ -1,0 +1,63 @@
+# rednavi_pipe_watch=2 on an RX 7600: underflows of the display while the cursor changes its image
+# RX 7600 (1002:7480), Ryzen 5 5500F, macOS 26.7.5 (25G450), one DisplayPort monitor, 1920x1080 at 180 Hz, 2027-01-02, started 06:41:29
+# RedNavi.kext: main a0999aa with this change alone. org.rednavi.RedNavi (0.0.1) BBE093C9-BD10-37F9-ACEA-F3C320923F88. The lock of #167 is not in it, so the underflows are there to be recorded.
+# rednavi boot-args: rednavi_dp_modes=1 rednavi_pipe_watch=2
+# The table and the list are the properties below, printed by a script. A record is one look that found the flag set; one underflow gives several. Record 1 is older than the first mode set.
+
+# Normal use, 5 minutes
+06:47:16  7 underflows in 165146 looks (5.5 min at 2 ms), 180 Hz
+shortly before (12 ms; 250 ms for the clocks):  all looks   underflows   expected by chance
+  cursor position written                 4.59 %     6 of 7       0.32
+  cursor switched on or off               3.79 %     6 of 7       0.27
+  cursor image changed                    3.82 %     6 of 7       0.27
+  new frame                              14.19 %     6 of 7       0.99
+  FCLK or UCLK changed                    0.00 %     0 of 7       0.00
+ms before each underflow:
+    1 06:41:36.230 line  916 gap 0.0 timer | move never on/off never image never frame never clock never | uclk 0 fclk 0
+    2 06:44:08.767 line   44 gap 0.1 before cursor write | move 0.1 on/off 0.1 image 5.3 frame 5.6 clock never | uclk 1124 fclk 2024
+    3 06:44:08.767 line   47 gap 0.0 after cursor write | move 0.0 on/off 0.0 image 0.0 frame 5.6 clock never | uclk 1124 fclk 2024
+    4 06:44:08.768 line  264 gap 1.1 timer | move 1.1 on/off 1.1 image 1.1 frame 0.8 clock never | uclk 1124 fclk 2024
+    5 06:44:08.770 line  669 gap 2.0 timer | move 3.1 on/off 3.1 image 3.1 frame 2.8 clock never | uclk 1124 fclk 2024
+    6 06:44:08.772 line 1071 gap 2.0 timer | move 5.1 on/off 5.1 image 5.1 frame 4.8 clock never | uclk 1124 fclk 2024
+    7 06:44:08.774 line  372 gap 2.1 timer | move 7.2 on/off 7.2 image 7.2 frame 1.0 clock never | uclk 1124 fclk 2024
+
+# A test program sets the cursor as often as the window server takes it, to one image, to two in turn, and to one again
+# Sat Jan  2 06:47:27 PST 2027  26.7.5  kext BBE093C9-BD10-37F9-ACEA-F3C320923F88
+06:47:27 one image: 11044 cursor sets in 25.0 s; images in the driver 0 (counted in steps of 64); underflow records 0
+06:47:55 two images: 26322 cursor sets in 60.0 s; images in the driver 10741 (counted in steps of 64); underflow records 77
+06:48:57 one image: 11115 cursor sets in 25.0 s; images in the driver 0 (counted in steps of 64); underflow records 0
+06:49:24  84 underflows in 227373 looks (7.6 min at 2 ms), 180 Hz
+shortly before (12 ms; 250 ms for the clocks):  all looks   underflows   expected by chance
+  cursor position written                16.17 %    83 of 84     13.58
+  cursor switched on or off              15.39 %    83 of 84     12.93
+  cursor image changed                   15.41 %    83 of 84     12.94
+  new frame                              16.70 %    17 of 84     14.03
+  FCLK or UCLK changed                    0.00 %     0 of 84      0.00
+ms before each underflow:
+   69 06:48:46.136 line 1044 gap 2.1 timer | move 5.0 on/off 5.0 image 5.0 frame 130.0 clock never | uclk 1124 fclk 2024
+   70 06:48:46.137 line   46 gap 0.6 before cursor write | move 5.6 on/off 5.6 image 5.6 frame 130.6 clock never | uclk 1124 fclk 2024
+   71 06:48:48.801 line  564 gap 2.0 timer | move 2.6 on/off 2.6 image 2.6 frame 22.0 clock never | uclk 1124 fclk 2024
+   72 06:48:48.803 line  971 gap 2.0 timer | move 4.6 on/off 4.6 image 4.6 frame 24.1 clock never | uclk 1124 fclk 2024
+   73 06:48:48.804 line   43 gap 0.9 before cursor write | move 5.6 on/off 5.6 image 5.6 frame 25.0 clock never | uclk 1124 fclk 2024
+   74 06:48:50.780 line  750 gap 2.0 timer | move 3.5 on/off 3.5 image 3.5 frame 0.7 clock never | uclk 1124 fclk 2024
+   75 06:48:50.782 line   40 gap 2.0 timer | move 5.5 on/off 5.5 image 5.5 frame 2.7 clock never | uclk 1124 fclk 2024
+   76 06:48:51.470 line  944 gap 2.0 timer | move 4.5 on/off 4.5 image 4.5 frame 462.9 clock never | uclk 1124 fclk 2024
+   77 06:48:51.471 line   35 gap 1.0 before cursor write | move 5.5 on/off 5.5 image 5.5 frame 463.9 clock never | uclk 1124 fclk 2024
+   78 06:48:53.764 line  876 gap 2.0 timer | move 4.2 on/off 4.2 image 4.2 frame 351.4 clock never | uclk 1124 fclk 2024
+   79 06:48:53.765 line   48 gap 1.4 before cursor write | move 5.6 on/off 5.6 image 5.6 frame 352.8 clock never | uclk 1124 fclk 2024
+   80 06:48:54.869 line  807 gap 2.1 timer | move 3.8 on/off 3.8 image 3.8 frame 89.9 clock never | uclk 1124 fclk 2024
+   81 06:48:54.871 line   31 gap 1.7 before cursor write | move 5.5 on/off 5.5 image 5.5 frame 91.6 clock never | uclk 1124 fclk 2024
+   82 06:48:54.934 line  559 gap 2.1 timer | move 2.6 on/off 2.6 image 2.6 frame 155.4 clock never | uclk 1124 fclk 2024
+   83 06:48:54.936 line  963 gap 2.0 timer | move 4.6 on/off 4.6 image 4.6 frame 157.4 clock never | uclk 1124 fclk 2024
+   84 06:48:54.937 line   33 gap 0.9 before cursor write | move 5.5 on/off 5.5 image 5.5 frame 158.3 clock never | uclk 1124 fclk 2024
+gfx-hang: 0
+# The same test on the kext of #167 with this record (06:19): 10745 changes of the image, no record.
+
+$ ioreg -rn RedNaviProbe -d1 -l -w0 | grep -oE '"(pipe-watch|pipe-events|pipe-event-0|pipe-regs|pipe-regs-firmware)" = .*'
+"pipe-regs" = {"global_ttu_cntl"=3758101336,"v_blank_start_end"=1901653,"vstartup"=13,"vblank_params_1"=142,"dram_state_cntl"=4146,"vblank_params_0"=769,"vtg_control"=2220163072,"blank_offset_0"=1900550,"uclk_pstate_wm_a"=20200,"vblank_params_3"=142,"prefetch_settings"=671612928,"ttu_qos_wm"=37158912,"blank_offset_1"=4440,"vupdate"=20972025,"vready"=300,"refresh_hz"=180,"dst_after_scaler"=0,"vtotal"=1112}
+"pipe-regs-firmware" = {"global_ttu_cntl"=3758117034,"v_blank_start_end"=2688097,"vstartup"=13,"vblank_params_1"=420,"dram_state_cntl"=4098,"vblank_params_0"=769,"vtg_control"=2220949504,"blank_offset_0"=2687054,"uclk_pstate_wm_a"=20200,"vblank_params_3"=420,"prefetch_settings"=671612928,"ttu_qos_wm"=110231552,"blank_offset_1"=4406,"vupdate"=20972070,"vready"=300,"refresh_hz"=60,"dst_after_scaler"=0,"vtotal"=1125}
+"pipe-events" = {"near_on"=83,"near_image"=83,"near_move"=83,"looks_image"=35039,"looks_flip"=42875,"looks"=239362,"underflows"=84,"looks_clock"=0,"looks_move"=36757,"looks_on"=34991,"near_flip"=17,"near_clock"=0}
+"pipe-event-0" = {"unix_s"=1798901334,"clock_us"=4294967295,"cursor_on_us"=5499,"uclk_mhz"=1124,"gap_us"=1679,"cursor_image_us"=5499,"number"=81,"us"=871183,"where"=1,"flip_us"=91607,"fclk_mhz"=2024,"line"=31,"cursor_move_us"=5499}
+"pipe-watch" = {"underflow"=1,"mode_sets"=1,"missing"=0,"samples"=3400,"optc"=0,"hubp_seen"=2148466698,"first_ms"=767,"hubp"=2148466690,"optc_seen"=9216,"first_unix_s"=1798901048}
+
+# Not tested: another card (it does not start there), another mode, a second display, rednavi_pipe_watch=1 in this form.
