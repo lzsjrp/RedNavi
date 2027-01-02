@@ -107,6 +107,8 @@ RX 7800 XT, private runs of one process, old plug-in against the runtime one, 20
 
 The atomics were 571 (Managed) and 7 (Shared) before 2026-12-27. The Managed figure was the benchmark's: it timed the first use of a storage mode, which costs 5 ms once. The Shared one was the kext's: it mapped host memory uncached, so that each atomic crossed PCIe, and those PCIe does not have (SUB, AND, OR, XOR, MIN, MAX) were lost. `tools/atomic_ops_test.m` checks all of them.
 
+An image of a client of the window server (`newTiledTextureWithBytesNoCopy:`) of one page is copied, not given to the card: 21 us in place of 300 on an RX 7600, against about 3 us more for each later command buffer that uses it ([log](logs/navi33/rx7600-ryzen/client-images.txt), `tools/rt_client_image_bench.m`). In 40 s of desktop use 1622 of 1990 such mappings were one page, and half of those lived 8 ms or less. Larger ones mostly stay for seconds and are read in place as before.
+
 With `librn_m2rt.dylib` built by `scripts/build_pgo.sh` of the translator repository (profile-guided optimization), a frame of `tools/rt_ca_bench.m` takes 1.22 ms of processor time on an RX 7600 in place of 1.48, and the card's times stay as they are ([log](logs/navi33/rx7600-ryzen/pgo.txt)). Private runs of one process. A SceneKit scene of 300 objects takes 3.43 ms in place of 3.65. The desktop ran on the library for 45 minutes, 30 of them under load, without a reset; the processor time of the window server is not compared yet, and one picture of `rt_ca_test` in 228 differed by one level in 339 pixels, why is not known.
 
 ## Geometry Dash, in a level: the vertical blank clock

@@ -260,7 +260,10 @@ static RedNaviMTLTexture *rn_texture_over_bytes(id<MTLDevice> d, uint8_t *bytes,
     if (!bytes || !length) return nil;
     const uintptr_t page = getpagesize(), start = (uintptr_t)bytes & ~(page - 1), end = ((uintptr_t)bytes + length + page - 1) & ~(page - 1);
     void (^gone)(void *, NSUInteger) = dealloc ? ^(void *p, NSUInteger n) { dealloc(bytes, length); } : nil;
-    RedNaviMTLBuffer *b = [[RedNaviMTLBuffer alloc] initWithDevice:d noCopy:(void *)start length:end - start options:MTLResourceStorageModeShared deallocator:gone];
+    // One page is copied instead, unless the card may write it: giving it to the card and taking it back are two address space changes, 0.2 to 0.3 ms each, a copy takes a few us for each
+    // command buffer that uses it. Most such images of the window server's clients are gone after a frame or two (docs/RUNTIME_PLUGIN.md); the larger ones stay.
+    const BOOL copied = end - start <= page && x.usage && !(x.usage & (MTLTextureUsageShaderWrite | MTLTextureUsageRenderTarget));
+    RedNaviMTLBuffer *b = copied ? nil : [[RedNaviMTLBuffer alloc] initWithDevice:d noCopy:(void *)start length:end - start options:MTLResourceStorageModeShared deallocator:gone];
     if (b) return [RedNaviMTLTexture textureOver:b descriptor:rn_first_level(x) storage:MTLStorageModeShared offset:(uintptr_t)bytes - start + offset bytesPerRow:bpr];
     RNClientCopy *c = [RNClientCopy new];
     c->from = bytes;

@@ -1,0 +1,291 @@
+# Textures over client memory of one page, before and after "RedNaviMTL/rt: a client's image of one page is copied, not given to the card".
+# RX 7600 (1002:7480), Ryzen 5 5500F, macOS 26.7.5. Both plug-ins built the same way, over the same librn_m2rt.dylib and RADV, loaded with tools/rt_redirect.m; nothing installed.
+
+# What the window server asks for, with the driver before the change: 40 s of desktop use at 180 Hz, recorded in the kernel with dtrace (calls 21, 7 and 8 of RedNavi/rn_uapi.h).
+# 1990 mappings of client memory made, 1794 of them dropped while recording. Life in ms:
+pages 1      made  1622 dropped  1519 life p25    7 p50    8 p75   16 p90  238 p95  1564
+pages 2      made    91 dropped    74 life p25 1273 p50 5261 p75 5697 p90 6124 p95 14457
+pages 3-4    made   106 dropped    86 life p25   16 p50 1423 p75 5710 p90 6000 p95  6011
+pages 5-16   made    47 dropped    44 life p25 5108 p50 5438 p75 5441 p90 5705 p95  5816
+pages 17-64  made    50 dropped    35 life p25 5298 p50 5438 p75 5817 p90 7683 p95  9294
+pages 65-    made    74 dropped    36 life p25 5302 p50 6628 p75 11912 p90 30991 p95 32574
+# A frame is 5.6 ms. Calls of the window server in the same time: map 2016, 392 ms; unmap 5986, 346 ms (all buffers, not only these).
+
+# Command: rt_client_image_bench 100. 16x16 is one page, 32x32 two. "again" is the use of the texture in a later command buffer.
+== before, run 1
+loaded ab-before
+AMD Radeon RX 7600 (RADV NAVI33), 100 rounds, medians in us
+image        memory         make    again
+16x16        writable      300.3      2.6
+16x16        read only      32.1      5.2
+32x32        writable      301.1      2.6
+32x32        read only      32.6      5.4
+48x48        writable      298.8      2.6
+48x48        read only      33.6      5.7
+64x64        writable      303.8      2.7
+64x64        read only      36.5     10.7
+96x96        writable      288.3      2.6
+96x96        read only      41.0     13.1
+128x128      writable      272.0      2.9
+128x128      read only      44.1     16.3
+181x181      writable      247.2      3.0
+181x181      read only      54.6     22.9
+256x256      writable      195.0      3.2
+256x256      read only      70.3     36.5
+512x512      writable      217.4      3.1
+512x512      read only     173.2    120.2
+1024x1024    writable      508.1      3.3
+1024x1024    read only     765.9    547.9
+pictures: 0 of 4000 wrong
+== after, run 1
+loaded ab-after
+AMD Radeon RX 7600 (RADV NAVI33), 100 rounds, medians in us
+image        memory         make    again
+16x16        writable       20.8      5.2
+16x16        read only      20.2      5.0
+32x32        writable      300.2      2.6
+32x32        read only      32.9      5.3
+48x48        writable      300.2      2.6
+48x48        read only      34.3      5.7
+64x64        writable      296.8      2.6
+64x64        read only      36.3     10.3
+96x96        writable      286.6      2.6
+96x96        read only      42.0     13.1
+128x128      writable      272.3      2.7
+128x128      read only      43.8     15.9
+181x181      writable      246.0      2.8
+181x181      read only      55.0     23.1
+256x256      writable      193.2      2.9
+256x256      read only      73.6     38.5
+512x512      writable      218.6      3.0
+512x512      read only     172.6    131.7
+1024x1024    writable      512.2      3.7
+1024x1024    read only     743.5    550.4
+pictures: 0 of 4000 wrong
+== before, run 2
+loaded ab-before
+AMD Radeon RX 7600 (RADV NAVI33), 100 rounds, medians in us
+image        memory         make    again
+16x16        writable      304.3      2.5
+16x16        read only      33.1      5.2
+32x32        writable      300.2      2.5
+32x32        read only      33.1      5.3
+48x48        writable      300.2      2.6
+48x48        read only      33.8      5.6
+64x64        writable      299.4      2.6
+64x64        read only      36.0     10.0
+96x96        writable      284.6      2.7
+96x96        read only      41.2     12.8
+128x128      writable      271.8      2.8
+128x128      read only      43.3     15.5
+181x181      writable      245.1      2.9
+181x181      read only      56.0     22.7
+256x256      writable      195.8      3.3
+256x256      read only      72.9     38.2
+512x512      writable      217.6      3.1
+512x512      read only     164.2    120.6
+1024x1024    writable      509.6      4.2
+1024x1024    read only     767.0    561.8
+pictures: 0 of 4000 wrong
+== after, run 2
+loaded ab-after
+AMD Radeon RX 7600 (RADV NAVI33), 100 rounds, medians in us
+image        memory         make    again
+16x16        writable       20.1      5.1
+16x16        read only      20.2      5.2
+32x32        writable      301.3      2.7
+32x32        read only      33.4      5.4
+48x48        writable      309.3      2.5
+48x48        read only      33.7      5.6
+64x64        writable      293.3      2.7
+64x64        read only      36.0     10.2
+96x96        writable      291.1      2.6
+96x96        read only      41.3     13.0
+128x128      writable      272.3      3.6
+128x128      read only      43.4     15.9
+181x181      writable      245.6      2.9
+181x181      read only      55.1     24.8
+256x256      writable      193.3      3.0
+256x256      read only      70.6     36.8
+512x512      writable      219.2      3.2
+512x512      read only     175.2    123.4
+1024x1024    writable      508.9      4.5
+1024x1024    read only     747.6    539.5
+pictures: 0 of 4000 wrong
+== before, run 3
+loaded ab-before
+AMD Radeon RX 7600 (RADV NAVI33), 100 rounds, medians in us
+image        memory         make    again
+16x16        writable      303.0      2.6
+16x16        read only      32.3      5.1
+32x32        writable      319.4      2.6
+32x32        read only      32.7      5.4
+48x48        writable      299.6      2.6
+48x48        read only      33.2      5.5
+64x64        writable      295.7      2.6
+64x64        read only      36.8     12.3
+96x96        writable      298.7      3.0
+96x96        read only      41.5     13.3
+128x128      writable      271.9      2.7
+128x128      read only      43.0     16.0
+181x181      writable      245.7      2.9
+181x181      read only      56.5     24.1
+256x256      writable      194.9      3.0
+256x256      read only      73.4     36.6
+512x512      writable      217.8      3.0
+512x512      read only     174.7    125.2
+1024x1024    writable      511.3      3.6
+1024x1024    read only     784.4    559.6
+pictures: 0 of 4000 wrong
+== after, run 3
+loaded ab-after
+AMD Radeon RX 7600 (RADV NAVI33), 100 rounds, medians in us
+image        memory         make    again
+16x16        writable       22.1      5.3
+16x16        read only      20.3      5.2
+32x32        writable      301.1      2.6
+32x32        read only      33.0      5.4
+48x48        writable      316.4      2.6
+48x48        read only      34.7      5.8
+64x64        writable      305.5      2.8
+64x64        read only      36.0     10.4
+96x96        writable      289.5      2.6
+96x96        read only      41.7     13.4
+128x128      writable      272.6      2.8
+128x128      read only      42.5     15.7
+181x181      writable      246.6      2.9
+181x181      read only      54.2     23.0
+256x256      writable      196.2      3.1
+256x256      read only      68.8     35.8
+512x512      writable      219.2      3.1
+512x512      read only     174.6    121.1
+1024x1024    writable      509.9      4.2
+1024x1024    read only     711.2    538.4
+pictures: 0 of 4000 wrong
+
+# Installed, in the window server, 2027-01-02. Before: the driver without the change. After: with this change and two others (the head of a surface asked for less often, no second reading of a shader), a restart between them.
+# The same desktop load each time (windows that open and close, small pictures that change, layers that move over a blur, text that scrolls), 36 s a recording, 180 Hz, dtrace.
+# Left the recordings before, right those after: three of the main thread, sampled 1997 times a second, and two of the kernel calls.
+ms: over client memory (0008)                  1132.7 1141.7 1174.8         503.25 478.72 481.22         -58 %
+ms: client memory copied again                 21.032 16.525 15.523         63.095 60.09 59.589          +244 %
+frames                                         4542 4499 4516               4425 4397 4420               -2 %
+client images given to the card                8746 8764                    2536 2519                    -71 %
+  of one page                                  6228 6248                    0 0                          -100 %
+copies of client memory                        3051 3053                    27742 27703                  +808 %
+copies ms                                      15.533 16.402                63.776 63.626                +299 %
+map calls                                      8746 8764                    2536 2519                    -71 %
+map ms                                         1437.4 1439.5                455.75 448.82                -69 %
+user memory calls                              8762 8780                    2552 2535                    -71 %
+user memory ms                                 74.934 76.615                30.951 30.539                -59 %
+unmap ms                                       1386.6 1384.9                427.27 424.59                -69 %
+frames                                         4551 4566                    4457 4449                    -2 %
+# In those recordings distances over 13.9 ms between two pictures rose from 425 420 424 to 495 489 506, in the part with the small icons; the reason was not measured.
+
+# rt_client_image_bench 500 early, after: also 500 images whose memory the client takes away right after the commit
+16x16        writable       21.3      5.5
+16x16        read only      21.2      5.4
+memory taken away after the commit: 0 of 500 wrong
+pictures: 0 of 20000 wrong
+# The window server in those recordings, processor time of all its threads, s a recording: before 13.15 12.93 12.92, after 11.12 11.09 11.06
+# 40 s of normal use, one recording before and one with the three changes, not the same actions; processor time of the main thread, us a frame:
+making textures over client memory 102.5 before, 20.3 after; copying client memory 93.4, 94.8
+
+# ---- Tests. "8 not ok" of rt_features_test are the same 8 items as without the change.
+# This branch alone, on main 429ac21, loaded in the test programs with tools/rt_redirect.m, not installed. RX 7600, Ryzen 5 5500F, macOS 26.7.5, 2027-01-02.
+# tools/rt_client_image_bench.m, 500 early
+AMD Radeon RX 7600 (RADV NAVI33), 500 rounds, medians in us
+image        memory         make    again
+16x16        writable       21.5      5.4
+16x16        read only      20.4      5.2
+32x32        writable      323.6      2.5
+32x32        read only      36.2      6.0
+48x48        writable      324.8      2.6
+48x48        read only      34.5      5.8
+64x64        writable      319.2      2.6
+64x64        read only      36.0     10.4
+96x96        writable      306.4      2.6
+96x96        read only      41.3     13.1
+128x128      writable      271.8      2.9
+128x128      read only      42.4     15.6
+181x181      writable      249.2      2.8
+181x181      read only      53.6     22.4
+256x256      writable      198.8      2.9
+256x256      read only      68.2     35.9
+512x512      writable      217.0      3.0
+512x512      read only     163.1    125.6
+1024x1024    writable      493.9      3.1
+1024x1024    read only     692.9    523.1
+memory taken away after the commit: 0 of 500 wrong
+pictures: 0 of 20000 wrong
+# the other programs
+atomic_ops_test            exit 0  0 failed
+function_table_test        exit 0  all passed
+gl_probe                   exit 0  1 context(s) made, 0 failed
+gl_surface_read_test       exit 0  PASSED
+icb_test                   exit 0  all passed
+linked_function_test       exit 0  ok   linked functions, no table (0 wrong)
+rt_archive_test            exit 0  all passed
+rt_compute_test            exit 0  all passed
+rt_features_test           exit 0  8 not ok
+rt_present_order_test      exit 0  AMD Radeon RX 7600 (RADV NAVI33), wait: 200 frames, 0 old (one round of the ring back), 0 otherwise wrong; GPU 0.77 ms a frame, 0.
+rt_present_test            exit 0  PASS: 0 failures
+rt_protected_test          exit 0  all right
+rt_reflection_test         exit 0  all passed
+rt_render_test             exit 0  all passed
+rt_surface_test            exit 0  PASS: 0 failures
+rt_texture_test            exit 0  all passed
+simd_test                  exit 0  simd_max     ok (0 wrong)
+vcn_5codec_verify          exit 0  Summary: 5/5 codecs HW-decode ready (PASS=5, FAIL=0)
+# 28 clips through VideoToolbox (vt_vector_test), each frame compared
+ok av1-1-b10-00-quantizer-00.ivf AV1 10-bit, 2 of 2 frames, different 0, hardware yes, 76 ms, 640x360 x420
+ok av1-1-b10-00-quantizer-63.ivf AV1 10-bit, 2 of 2 frames, different 0, hardware yes, 83 ms, 640x360 x420
+ok av1-1-b10-23-film_grain-50.ivf AV1 10-bit, 10 of 10 frames, different 0, hardware yes, 100 ms, 352x288 x420
+ok av1-1-b8-00-quantizer-00.ivf AV1 8-bit, 2 of 2 frames, different 0, hardware yes, 75 ms, 352x288 420v
+ok av1-1-b8-00-quantizer-63.ivf AV1 8-bit, 2 of 2 frames, different 0, hardware yes, 69 ms, 352x288 420v
+ok av1-1-b8-01-size-196x198.ivf AV1 8-bit, 2 of 2 frames, different 0, hardware yes, 80 ms, 196x198 420v
+ok av1-1-b8-01-size-226x226.ivf AV1 8-bit, 2 of 2 frames, different 0, hardware yes, 68 ms, 226x226 420v
+ok av1-1-b8-02-allintra.ivf AV1 8-bit, 39 of 39 frames, different 0, hardware yes, 200 ms, 352x288 420v
+ok av1-1-b8-05-mv.ivf AV1 8-bit, 4 of 4 frames, different 0, hardware yes, 136 ms, 352x288 420v
+ok av1-1-b8-06-mfmv.ivf AV1 8-bit, 4 of 4 frames, different 0, hardware yes, 70 ms, 352x288 420v
+ok av1-1-b8-22-svc-L1T2.ivf AV1 8-bit, 8 of 8 frames, different 0, hardware yes, 87 ms, 640x360 420v
+ok av1-1-b8-23-film_grain-50.ivf AV1 8-bit, 10 of 10 frames, different 0, hardware yes, 72 ms, 352x288 420v
+ok vp90-2-00-quantizer-00.webm VP9 8-bit, 2 of 2 frames, different 0, hardware yes, 40 ms, 352x288 420v
+ok vp90-2-00-quantizer-63.webm VP9 8-bit, 2 of 2 frames, different 0, hardware yes, 38 ms, 352x288 420v
+ok vp90-2-01-sharpness-7.webm VP9 8-bit, 10 of 10 frames, different 0, hardware yes, 49 ms, 352x288 420v
+ok vp90-2-03-deltaq.webm VP9 8-bit, 2 of 2 frames, different 0, hardware yes, 43 ms, 352x240 420v
+ok vp90-2-03-size-196x198.webm VP9 8-bit, 10 of 10 frames, different 0, hardware yes, 49 ms, 196x198 420v
+ok vp90-2-03-size-226x226.webm VP9 8-bit, 10 of 10 frames, different 0, hardware yes, 46 ms, 226x226 420v
+ok vp90-2-06-bilinear.webm VP9 8-bit, 10 of 10 frames, different 0, hardware yes, 52 ms, 352x288 420v
+ok vp90-2-09-lf_deltas.webm VP9 8-bit, 30 of 30 frames, different 0, hardware yes, 78 ms, 352x240 420v
+ok vp90-2-10-show-existing-frame.webm VP9 8-bit, 13 of 13 frames, different 0, hardware yes, 51 ms, 352x288 420v
+ok vp90-2-10-show-existing-frame2.webm VP9 8-bit, 16 of 16 frames, different 0, hardware yes, 55 ms, 352x288 420v
+ok vp90-2-15-segkey_adpq.webm VP9 8-bit, 150 of 150 frames, different 0, hardware yes, 362 ms, 852x480 420v
+ok vp90-2-2pass-akiyo.webm VP9 8-bit, 50 of 50 frames, different 0, hardware yes, 89 ms, 352x288 420v
+ok vp90-2-parallelmode-akiyo.webm VP9 8-bit, 25 of 25 frames, different 0, hardware yes, 57 ms, 352x288 420v
+ok vp90-2-segmentation-aq-akiyo.webm VP9 8-bit, 25 of 25 frames, different 0, hardware yes, 63 ms, 352x288 420v
+ok vp90-2-tiling-pedestrian.webm VP9 8-bit, 2 of 2 frames, different 0, hardware yes, 49 ms, 1920x1080 420v
+ok vp92-2-20-10bit-yuv420.webm VP9 10-bit, 10 of 10 frames, different 0, hardware yes, 48 ms, 160x90 x420
+
+# Installed, this change and two others on main a0999aa, kexts RedNavi 60B695E8, RedNaviFB 1DFAC991, RedNaviAccel2 E07272B8, boot-args rednavi_dp_modes=1 rednavi_pipe_watch=2
+ok    rt_compute_test: all passed
+ok    rt_render_test: all passed
+ok    rt_reflection_test: all passed
+ok    rt_texture_test: all passed
+ok    rt_protected_test: all right
+ok    rt_archive_test: all passed
+ok    icb_test: all passed
+ok    function_table_test: all passed
+ok    linked_function_test: ok   linked functions, no table (0 wrong)
+ok    simd_test: simd_max     ok (0 wrong)
+ok    atomic_ops_test: 0 failed
+ok    gl_probe: 1 context(s) made, 0 failed
+ok    rt_surface_test: PASS: 0 failures
+ok    mtl_probe: default device: AMD Radeon RX 7600 (RADV NAVI33)
+ok    vcn_5codec_verify: Summary: 5/5 codecs HW-decode ready (PASS=5, FAIL=0)
+ok    rt_features_test: 8 not ok
+ok    rt_present_test: PASS: 0 failures
+ok    rt_present_order_test: AMD Radeon RX 7600 (RADV NAVI33), wait: 200 frames, 0 old (one round of the ring back), 0 otherwise wrong; GPU 0.76 ms a frame, 0.3 s
+# the same 28 clips: 28 ok
+# 4 minutes of mixed load, 13 rounds: 12 ok. In one the picture of rt_ca_test differed from the reference by one level in 339 pixels, as seen before this change; why is not known.
+$ ioreg -rn RedNaviProbe -d1 -l -w0 | grep -c gfx-hang
+0
