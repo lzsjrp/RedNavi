@@ -1,0 +1,115 @@
+# main cbe3b21 as it is, built from nothing: kexts with the firmware of both dies, and the runtime plug-in
+# RX 7600 (1002:7480), Ryzen 5 5500F, macOS 26.7.5 (25G450), 2027-01-01 18:36 to 18:39, from 11 minutes after the start on
+# the three kexts, built with the Navi 32 and Navi 33 headers from linux-firmware 20261224:
+#   org.rednavi.RedNavi (0.0.1) DEC8CF3F-07D7-39D2-972A-D1E551F74D2D
+#   org.rednavi.RedNaviFB (0.0.1) 1DFAC991-4C77-34F6-B1A3-C2D2CD4DC9DB
+#   org.rednavi.RedNaviAccel2 (0.0.3) E07272B8-A535-3897-9946-B3E979160D8A
+# Metal plug-in: make mtl-rt of the same tree, rn-air2spirv a54a52d (metal2vulkan 8c7990d6), FFmpeg 8.1.3 from scripts/build_video_ffmpeg.sh
+# NOT rebuilt: libvulkan_radeon.dylib (Mesa bd830ce, -Dvideo-codecs=all, PGO), an earlier local build, made before mesa-bridge/patches/0004 was in main
+# NOT the release folder: no old plug-in in the bundle, and not installed by install.sh
+# rednavi boot-args: rednavi_dp_modes=1
+
+$ ioreg -rn RedNaviProbe -d1 -l -w0
+"smu-power" = {"fan_override_allowed"=0,"temp_edge_c"=52,"driver_if_version"=64,"fan_target_pwm_pct"=30,"counter_mode"="per-interval","fan_mode"="pmfw-auto","fclk_mhz"=2178,"counter"=161,"uclk_current_mhz"=1124,"vcn_activity_pct"=0,"board_power_w"=36,"fan_rpm"=0,"uclk_activity_pct"=0,"policy_band_name"="desktop","temp_mem_c"=70,"completed_jobs_pct"=0,"socket_power_w"=27,"policy_band"=1,"sample_uptime_ns"=784945805622,"counter_drops"=1204,"gfxclk_mhz"=17,"telemetry_provisional"=1,"fan_pwm_pct"=0,"temp_hotspot_c"=54,"socclk_mhz"=1200,"gfx_activity_pct"=0,"uclk_mhz"=2238,"policy_mode"=0,"uclk_locked"=1}
+"dcn321-modeset-last" = {"failed_step"=0,"hubp_after"=2148466698,"width"=1920,"underflow"=0,"dentist_before"=874460212,"pclk_khz"=404320,"measured_refresh"=180,"dentist_after"=695806249,"height"=1080,"ok"=1,"fifo"=29,"frames_advancing"=1,"measured_pclk_khz"=404303,"optc"=0}
+"display-mode" = "inherit-gop"
+"rednavi-defaults-set" = 2
+"uapi-version" = 11
+"vcn-ready" = Yes
+"firmware-navi32" = "RedNavi firmware for Navi 32: psp smu gc vcn dmub."
+"rednavi-defaults-why" = "on"
+"ladder33" = "rung4-done"
+"gfx-queue-ready" = Yes
+"compute-test-skip" = "rednavi_mes_clean: the MES maps the queue, none is made by hand"
+"firmware-navi33" = "RedNavi firmware for Navi 33: psp smu gc vcn."
+"rednavi-defaults" = Yes
+# no gfx-hang property
+
+$ ioreg -l -w0 | grep -o IOGLBundleName
+"IOGLBundleName" = "AppleMetalOpenGLRenderer"
+
+$ system_profiler SPDisplaysDataType | grep -E 'Chipset|Metal|UI Looks'
+      Chipset Model: AMD Radeon RX 7600
+      Metal Support: Metal 3
+          UI Looks like: 1920 x 1080 @ 180.00Hz
+
+# the test programs of tools/ on the installed plug-in, three at a time; the last line of each
+rt_compute_test        all passed
+rt_render_test         all passed
+rt_texture_test        all passed
+rt_surface_test        PASS: 0 failures
+rt_reflection_test     all passed
+rt_archive_test        all passed
+rt_protected_test      all right
+icb_test               all passed
+function_table_test    all passed
+linked_function_test   ok   linked functions, no table (0 wrong)
+simd_test              simd_max     ok (0 wrong)
+atomic_ops_test        0 failed
+gl_probe               1 context(s) made, 0 failed
+
+$ rt_features_test
+argument-encoder-function    ok
+argument-encoder-arguments   ok
+argument-buffer-direct       ok
+visible-function-table       ok
+linked-functions             ok
+render-function-table        ok
+stitched-functions           ok
+dynamic-library              no     newDynamicLibrary: (null)
+binary-archive               ok
+indirect-compute             ok
+indirect-render              ok
+depth-bounds                 no     the bounds are ignored: the triangle was drawn
+vertex-amplification         no     supportsVertexAmplificationCount:2 is NO
+mesh-draw                    ok
+mesh-object-draw             ok
+residency-set                ok
+source-constants             ok
+surface-only-read            ok
+io-queue                     ok
+recommendedMaxWorkingSetSize 5579472896, maxBufferLength 2147483648
+memory-figures               ok
+counters                     no     sampleTimestamps answers 0 0
+sparse                       no     no sparse heap
+raytracing                   no     supportsRaytracing is NO
+metal4                       no     no Metal 4
+pixel-formats                no     no texture of MTLPixelFormat 255
+msaa                         ok
+core-image                   ok
+mps                          ok
+8 not ok
+
+$ vcn_5codec_verify --require-all
+| Codec | Description  | HW Before | HW After | RequireHW Create | UsingHW | Default Create   | Result |
+| avc1  | H.264 / AVC1 | NO        | YES      | 0 (OK)           | YES     | 0 (HW=YES)       | PASS   |
+| hvc1  | HEVC  / HVC1 | YES       | YES      | 0 (OK)           | YES     | 0 (HW=YES)       | PASS   |
+| hev1  | HEVC  / HEV1 | YES       | YES      | 0 (OK)           | YES     | 0 (HW=YES)       | PASS   |
+| vp09  | VP9   / VP09 | YES       | YES      | 0 (OK)           | YES     | 0 (HW=YES)       | PASS   |
+| av01  | AV1   / AV01 | YES       | YES      | 0 (OK)           | YES     | 0 (HW=YES)       | PASS   |
+Summary: 5/5 codecs HW-decode ready (PASS=5, FAIL=0)
+
+# H.264 and HEVC clips of a moving pattern, written with Apple's software encoder; the frames were counted, not compared
+$ rn_vt_decode_test h264.mov
+session reports hardware decoder: yes
+180 sent, 180 frames out, 0 errors, 0.21 s, 851 fps, CPU 0.14 s (66% of one core), output 420v 1920x1080
+$ rn_vt_decode_test hevc.mov
+session reports hardware decoder: yes
+180 sent, 180 frames out, 0 errors, 0.23 s, 781 fps, CPU 0.13 s (58% of one core), output x420 1920x1080
+
+$ rn_test
+PASS
+$ rn_test vm
+PASS
+$ rn_test gfx
+1 rounds, 0 failures
+$ rn_test bo
+PASS
+
+# WindowServer is the same process before and after the tests, and no crash report since the start
+
+# One reset of the compute queue in this start, some time between 18:36:50 and 18:42:57. The property was not there at 18:36:50, before the tests. Which program asked for it is not known:
+# the property does not say, and the kernel's line about it was not found. There was no fault and no reset of the graphics queue, and every test reported success.
+# After that all the programs above ran again, once one by one and the Metal ones three more times three at a time: all pass, and the count stayed at 1.
+$ ioreg -rn RedNaviProbe -d1 -l -w0 | grep queue-reset
+"queue-reset" = {"result"=0,"gfx_resets"=0,"fault_status"=0,"fault_addr_lo"=0,"fault_addr_hi"=0,"compute_resets"=1,"hdmi_replugs"=0,"step"=0,"cp_stat"=0,"grbm_status"=2818584620,"gfx"=0}

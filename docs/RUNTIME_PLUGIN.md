@@ -22,7 +22,9 @@ Seen in applications that day, old plug-in against this one:
 | H.264 video in Brave | not measured | 686 frames, none dropped |
 | Brave, YouTube Music, Minecraft launcher, VS Code | work | work |
 
-Not tried: hours of use, mode changes and hotplug, games on Metal, any card but the RX 7800 XT.
+Not tried that day: hours of use, mode changes and hotplug, games on Metal, any card but the RX 7800 XT.
+
+On an RX 7600 (macOS 26.7.5, 2027-01-01, plug-in and kexts from cbe3b21) the window server runs on it and the test programs pass; `rt_features_test` lacks the same kind of parts as in the table below: dynamic libraries, depth bounds, vertex amplification, counters, sparse resources, ray tracing, Metal 4 and pixel format 255 ([log](logs/navi33/rx7600-ryzen/main-cbe3b21.txt)).
 
 ## Inventory
 

@@ -10,7 +10,7 @@ One download, `RedNavi`, for all three cards, with one guide: [INSTALL.md](INSTA
 |---|---|
 | RX 7800 XT | me, on one machine, macOS 26.7.3 |
 | RX 7700 XT | one tester, macOS 26.7.5, with the common build |
-| RX 7600 | testers, with earlier builds made for that card alone |
+| RX 7600 | testers, with earlier builds made for that card alone; one of them, macOS 26.7.5, also with the kexts of the common build |
 
 ## What works on the RX 7800 XT
 
@@ -23,8 +23,7 @@ One download, `RedNavi`, for all three cards, with one guide: [INSTALL.md](INSTA
 ## Differences on the other cards
 
 - **RX 7700 XT:** the accelerator no longer waits 30 seconds, so the GPU draws the desktop from the login screen on. If the start hangs, see [INSTALL.md](INSTALL.md). The tester ran DisplayPort up to 3440x1440 at 240 Hz; modes above 340 MHz pixel clock, that one included, need the boot-arg `rednavi_dp_modes=1`. The card decodes VP9 and AV1 clips, and a 3840x2160 VP9 film at 60 frames per second in Brave. HDMI and moving the cable have not been reported there.
-- **RX 7600:** no video decoding.
-- On the RX 7600 only earlier builds have run, not the common one.
+- **RX 7600:** one tester runs the kexts of the common build and the new Metal plug-in, with one DisplayPort monitor at 1920x1080 and 180 Hz; 165 and 180 Hz need the boot-arg `rednavi_dp_modes=1`. The card decodes H.264, HEVC, VP9 and AV1 clips, and OpenGL programs run on it. The release folder itself, with `install.sh` and the old plug-in, has not run there.
 
 ## What does not work
 
